@@ -1,0 +1,177 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EnumStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EnumTaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+}
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  refreshToken String?
+  status      EnumStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  memberships Membership[]
+  workspaces Workspace[]
+  tasks Task[]
+  files File[]
+
+  @@index([id])
+  @@index([status])
+  @@index([email])
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  userId    String
+  status      EnumStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+  memberships Membership[]
+  projects Project[]
+  files File[]
+
+  @@index([id])
+  @@index([userId])
+  @@index([status])
+}
+
+enum EnumRole {
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+model Membership {
+  id        String   @id @default(uuid())
+  userId    String
+  workspaceId String
+  role        EnumRole @default(GUEST)
+  user        User     @relation(fields: [userId], references: [id])
+  workspace  Workspace @relation(fields: [workspaceId], references: [id])
+  status      EnumStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([id])
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([role])
+  @@index([status])
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  name      String
+  workspaceId String
+  description String?
+  status EnumStatus @default(ACTIVE)
+  workspace  Workspace @relation(fields: [workspaceId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tasks Task[]
+
+  @@index([id])
+  @@index([workspaceId])
+  @@index([status])
+}
+
+model Task {
+  id        String   @id @default(uuid())
+  title      String
+  description String?
+  projectId String 
+  assignedTo String 
+  taskStatus EnumTaskStatus @default(TODO)
+  status EnumStatus @default(ACTIVE)
+  assignee User @relation(fields: [assignedTo], references: [id])
+  project  Project @relation(fields: [projectId], references: [id])
+  dueDate DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([id])
+  @@index([projectId])
+  @@index([assignedTo])
+  @@index([taskStatus])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model File {
+  id        String   @id @default(uuid())
+  name      String
+  url       String
+  type      String
+  size      Int
+  workspaceId String
+  uploadedBy String
+  status EnumStatus @default(ACTIVE)
+  uploadedAt DateTime @default(now())
+  uploadedByUser User @relation(fields: [uploadedBy], references: [id])
+  workspace  Workspace @relation(fields: [workspaceId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum EnumNotificationType {
+  EMAIL
+  IN_APP
+}
+
+enum EnumNotificationStatus {
+  PENDING
+  SENT
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type EnumNotificationType @default(IN_APP)
+  payload Json
+  status EnumNotificationStatus @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  entity String
+  entityId String
+  action String
+  userId String
+  oldData Json
+  newData Json
+  ipAddress String
+  userAgent String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// commad to create a database in postgres in terminal
+// createdb -U postgres -h localhost -p 5432 adv-backend
+// createdb -U postgres -h localhost -p 5432 adv-backend
