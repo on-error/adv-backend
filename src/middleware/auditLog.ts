@@ -33,7 +33,7 @@ export const auditExtension = Prisma.defineExtension((client) => {
         async update({ args, query, model }) {
           const result = await query(args);
 
-          const oldData = await (this as any)[model].findUnique({
+          const oldData = await (this as any)[model]?.findUnique({
             where: { id: result.id },
           });
 
@@ -41,7 +41,7 @@ export const auditExtension = Prisma.defineExtension((client) => {
             entity: model,
             entityId: result.id ?? 'unknown',
             action: 'UPDATE',
-            oldData: oldData,
+            oldData: oldData ?? null,
             newData: result,
           });
 

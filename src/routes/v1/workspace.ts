@@ -55,7 +55,7 @@ router.get('', authMiddleware, async (req, res) => {
     const cachedWorkspaces = await redis.get(cachedWorkspacesKey);
     if (cachedWorkspaces) {
       return res.status(200).json({
-        message: 'Workspaces fetched successfully',
+        message: 'Workspaces fetched successfully - cached',
         workspaces: JSON.parse(cachedWorkspaces),
       });
     }

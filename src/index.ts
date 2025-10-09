@@ -14,9 +14,12 @@ const app = express();
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(cors());
+app.use(cors({
+  origin: '*',
+  // credentials: true,
+}));
 
-app.use('/', router);
+app.use('/api', router);
 
 // add socket using express
 const server = app.listen(process.env.PORT, () => {
@@ -27,6 +30,7 @@ const server = app.listen(process.env.PORT, () => {
 const io = new Server(server, {
   cors: {
     origin: '*',
+    credentials: true
   },
 });
 

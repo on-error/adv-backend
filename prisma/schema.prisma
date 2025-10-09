@@ -6,7 +6,6 @@
 
 generator client {
   provider = "prisma-client-js"
-  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -153,6 +152,7 @@ model Notification {
   userId    String
   type EnumNotificationType @default(IN_APP)
   payload Json
+  markAsRead Boolean @default(false)
   status EnumNotificationStatus @default(PENDING)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

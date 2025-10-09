@@ -16,19 +16,22 @@ router.get('/', (req, res) => {
 router.post('/register', async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    const error = z
-      .object({
-        name: z.string().min(1),
-        email: z.string().email(),
-        password: z.string().min(8),
-      })
-      .parse(req.body);
+    // The original code misuses zod's .parse, which throws on error instead of returning an error object.
+    // To properly handle validation errors, use .safeParse and check the result:
+    const schema = z.object({
+      name: z.string().min(1),
+      email: z.string().email(),
+      password: z.string().min(8),
+    });
 
-    if (error) {
-      return res.status(400).json({ error: error });
+    const result = schema.safeParse(req.body);
+
+    if (!result.success) {
+      // result.error contains detailed validation errors
+      return res.status(400).json({ error: result.error });
     }
 
-    const user = await prisma.user.create({
+    await prisma.user.create({
       data: {
         name,
         email,
@@ -38,7 +41,7 @@ router.post('/register', async (req, res) => {
 
     return res
       .status(200)
-      .json({ message: 'User signed up successfully', user });
+      .json({ message: 'User signed up successfully' });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -48,15 +51,16 @@ router.post('/register', async (req, res) => {
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const error = z
+    const schema = z
       .object({
         email: z.string().email(),
         password: z.string().min(8),
       })
-      .parse(req.body);
 
-    if (error) {
-      return res.status(400).json({ error: error });
+    const result = schema.safeParse(req.body);
+
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
     }
 
     const user = await prisma.user.findUnique({

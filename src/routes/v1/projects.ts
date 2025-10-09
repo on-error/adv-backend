@@ -7,19 +7,25 @@ import { redis } from '../../services/redis';
 
 const router = Router();
 
+const getCachedProjectKey = (projectId: string) => `project:${projectId}`;
+const getCachedProjectTasksKey = (projectId: string) => `project:${projectId}:tasks`;
+const getWorkspaceProjectsKey = (workspaceId: string) => `workspace:${workspaceId}:projects`;
+
 router.post('', authMiddleware, async (req, res) => {
   const { name, description, workspaceId } = req.body;
+  const cachedProjectsKey = getWorkspaceProjectsKey(workspaceId);
 
-  const error = z
+  const schema = z
     .object({
       name: z.string().min(1),
       description: z.string().optional(),
       workspaceId: z.string().min(1),
     })
-    .parse(req.body);
 
-  if (error) {
-    return res.status(400).json({ error: error });
+  const result = schema.safeParse(req.body);
+
+  if (!result.success) {
+    return res.status(400).json({ error: result.error });
   }
 
   try {
@@ -34,6 +40,8 @@ router.post('', authMiddleware, async (req, res) => {
       tasks: new Map(),
     });
 
+    await redis.del(cachedProjectsKey);
+
     return res
       .status(200)
       .json({ message: 'Project created successfully', project });
@@ -46,13 +54,14 @@ router.post('', authMiddleware, async (req, res) => {
 router.get('/workspace/:workspaceId', authMiddleware, async (req, res) => {
   const { workspaceId } = req.params;
 
-  const cachedProjectsKey = `workspace:${workspaceId}:projects`;
+  const cachedProjectsKey = getWorkspaceProjectsKey(workspaceId);
 
   try {
     const cachedProjects = await redis.get(cachedProjectsKey);
     if (cachedProjects) {
+      console.log('returing projects from cache', cachedProjects);
       return res.status(200).json({
-        message: 'Projects fetched successfully',
+        message: 'Projects fetched successfully - cached',
         projects: JSON.parse(cachedProjects),
       });
     }
@@ -76,7 +85,7 @@ router.get('/:projectId', authMiddleware, async (req, res) => {
   const { projectId } = req.params;
   const { userId } = req;
 
-  const cachedProjectKey = `project:${projectId}`;
+  const cachedProjectKey = getWorkspaceProjectsKey(projectId);
 
   try {
     const cachedProject = await redis.get(cachedProjectKey);
@@ -119,10 +128,10 @@ router.post('/:projectId/tasks', authMiddleware, async (req, res) => {
   const { projectId } = req.params;
   const { userId } = req;
   const { title, description, assignedTo, dueDate, workspaceId } = req.body;
-  const cachedProjectKey = `project:${projectId}`;
-  const cachedTaskKey = `task:${projectId}`;
+  const cachedProjectKey = getWorkspaceProjectsKey(projectId);
+  const cachedTaskKey = getCachedProjectTasksKey(projectId);
 
-  const error = z
+  const schema = z
     .object({
       title: z.string().min(1),
       description: z.string().optional(),
@@ -130,15 +139,16 @@ router.post('/:projectId/tasks', authMiddleware, async (req, res) => {
       dueDate: z.string().optional(),
       workspaceId: z.string().min(1),
     })
-    .parse(req.body);
+    const result = schema.safeParse(req.body);
 
-  if (error) {
-    return res.status(400).json({ error: error });
+  if (!result.success) {
+    return res.status(400).json({ error: result.error });
   }
 
+  const date = new Date(dueDate);
   try {
     const task = await prisma.task.create({
-      data: { title, description, assignedTo, dueDate, projectId },
+      data: { title, description, assignedTo, dueDate: date, projectId },
     });
 
     WorkspaceManager.getInstance().addTaskToProject(workspaceId, projectId, {
@@ -161,20 +171,21 @@ router.patch('/tasks/:taskId', authMiddleware, async (req, res) => {
   const { taskId } = req.params;
   const { userId } = req;
   // update only the fields that are provided
-  const { title, description, assignedTo, dueDate, workspaceId } = req.body;
+  const { title, description, assignedTo, dueDate, workspaceId, taskStatus } = req.body;
 
-  const error = z
+  const schema = z
     .object({
       title: z.string().optional(),
       description: z.string().optional(),
       assignedTo: z.string().optional(),
       dueDate: z.string().optional(),
       workspaceId: z.string().min(1),
+      taskStatus: z.enum(['TODO', 'IN_PROGRESS', 'COMPLETED']).optional(),
     })
-    .parse(req.body);
+    const result = schema.safeParse(req.body);
 
-  if (error) {
-    return res.status(400).json({ error: error });
+  if (!result.success) {
+    return res.status(400).json({ error: result.error });
   }
 
   try {
@@ -186,8 +197,8 @@ router.patch('/tasks/:taskId', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'Task not found' });
     }
 
-    const cachedProjectKey = `project:${tasks.projectId}`;
-    const cachedTaskKey = `task:${taskId}`;
+    const cachedProjectKey = getWorkspaceProjectsKey(tasks.projectId);
+    const cachedTaskKey = getCachedProjectTasksKey(tasks.projectId);
 
     const updatedTask = await prisma.task.update({
       where: { id: taskId },
@@ -196,6 +207,7 @@ router.patch('/tasks/:taskId', authMiddleware, async (req, res) => {
         description: description ?? tasks.description,
         assignedTo: assignedTo ?? tasks.assignedTo,
         dueDate: dueDate ?? tasks.dueDate,
+        taskStatus: taskStatus ?? tasks.taskStatus,
       },
     });
 
@@ -224,7 +236,7 @@ router.patch('/tasks/:taskId', authMiddleware, async (req, res) => {
 router.delete('/tasks/:taskId', authMiddleware, async (req, res) => {
   const { taskId } = req.params;
   const { userId } = req;
-  const cachedTaskKey = `task:${taskId}`;
+  const cachedTaskKey = getCachedProjectTasksKey(taskId);
 
   try {
     const task = await prisma.task.findUnique({
@@ -236,7 +248,7 @@ router.delete('/tasks/:taskId', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'Task not found' });
     }
 
-    const cachedProjectKey = `project:${task.projectId}`;
+    const cachedProjectKey = getWorkspaceProjectsKey(task.projectId);
 
     const project = await prisma.project.findUnique({
       where: { id: task.projectId },
@@ -268,9 +280,9 @@ router.delete('/tasks/:taskId', authMiddleware, async (req, res) => {
   }
 });
 
-router.get('/:taskId/tasks', authMiddleware, async (req, res) => {
-  const { taskId } = req.params;
-  const cachedTaskKey = `task:${taskId}`;
+router.get('/:projectId/tasks', authMiddleware, async (req, res) => {
+  const { projectId } = req.params;
+  const cachedTaskKey = getCachedProjectTasksKey(projectId);
 
   try {
     const cachedTask = await redis.get(cachedTaskKey);
@@ -282,7 +294,7 @@ router.get('/:taskId/tasks', authMiddleware, async (req, res) => {
     }
 
     const tasks = await prisma.task.findMany({
-      where: { id: taskId, status: 'ACTIVE' },
+      where: { projectId: projectId, status: 'ACTIVE' },
     });
 
     await redis.set(cachedTaskKey, JSON.stringify(tasks), 'EX', 3600);
